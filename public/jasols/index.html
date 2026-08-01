@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#090806" />
+  <title>Jasol's — UFO Studios Town Hall</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Courier New", monospace; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #090806; }
+    canvas { display: block; }
+    #veil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #25170f 0, #090806 62%); transition: opacity 1.2s ease; }
+    #veil.hidden { opacity: 0; pointer-events: none; }
+    .door { width: min(82vw, 430px); padding: 34px 28px; border: 1px solid #7b5b3a; background: rgba(8,7,5,.82); box-shadow: 0 0 90px rgba(138,76,30,.14); text-align: center; }
+    .eyebrow { font-size: 11px; letter-spacing: .28em; color: #a88b68; }
+    h1 { margin: 20px 0 8px; font-family: Georgia, serif; font-size: clamp(44px, 11vw, 82px); font-weight: 400; letter-spacing: -.04em; }
+    .status { color: #78a878; font-size: 12px; letter-spacing: .14em; }
+    button { border: 1px solid #8f6a43; background: transparent; color: #efe1cc; padding: 14px 20px; font: inherit; letter-spacing: .16em; cursor: pointer; }
+    button:hover, button:focus-visible { background: #8f6a43; color: #080706; outline: none; }
+    #enter { margin-top: 28px; width: 100%; }
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+    #label { position: absolute; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); font-size: 10px; line-height: 1.7; letter-spacing: .16em; color: #c9b08f; text-shadow: 0 1px 2px #000; }
+    #reticle { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; transform: translate(-50%,-50%); border: 1px solid rgba(239,225,204,.72); border-radius: 50%; }
+    #prompt { position: absolute; left: 50%; bottom: max(30px, calc(env(safe-area-inset-bottom) + 16px)); transform: translateX(-50%); min-width: 220px; padding: 10px 16px; border: 1px solid rgba(143,106,67,.55); background: rgba(9,8,6,.72); text-align: center; font-size: 11px; letter-spacing: .12em; opacity: 0; transition: opacity .2s; }
+    #prompt.show { opacity: 1; }
+    #note { position: fixed; z-index: 30; inset: 0; display: none; place-items: center; padding: 24px; background: rgba(0,0,0,.68); }
+    #note.open { display: grid; }
+    .paper { width: min(92vw, 520px); min-height: 280px; padding: 36px; color: #24180f; background: #d7c09b; box-shadow: 0 25px 80px #000; transform: rotate(-1deg); font-family: Georgia, serif; }
+    .paper small { display: block; font-family: "Courier New", monospace; letter-spacing: .15em; opacity: .58; }
+    .paper h2 { margin: 24px 0 14px; font-weight: 400; font-size: 30px; }
+    .paper p { line-height: 1.55; font-size: 18px; }
+    .paper button { margin-top: 18px; border-color: #4f3624; color: #24180f; }
+    #touch { position: fixed; z-index: 12; right: 18px; bottom: 18px; display: none; gap: 8px; pointer-events: auto; }
+    #touch button { width: 48px; height: 48px; padding: 0; background: rgba(9,8,6,.62); }
+    #xr-note { position: fixed; right: 18px; top: 18px; z-index: 11; font-size: 9px; color: #8f806e; letter-spacing: .1em; }
+    @media (hover:none) and (pointer:coarse) { #touch { display: grid; grid-template-columns: repeat(3,48px); } #touch .forward { grid-column: 2; } #touch .left { grid-column: 1; grid-row: 2; } #touch .back { grid-column: 2; grid-row: 2; } #touch .right { grid-column: 3; grid-row: 2; } }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.179.1/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <div id="veil">
+    <div class="door">
+      <div class="eyebrow">UFO STUDIOS · TOWN HALL</div>
+      <h1>Jasol's</h1>
+      <div class="status">● SYSTEMS CONNECTED</div>
+      <button id="enter">ENTER THE BAR</button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="label">JASOL'S / ROOM 001<br>WASD + MOUSE · CLICK TO READ</div>
+    <div id="reticle"></div>
+    <div id="prompt"></div>
+  </div>
+  <div id="xr-note">WEBXR PROTOTYPE 0.1</div>
+
+  <div id="note" role="dialog" aria-modal="true">
+    <div class="paper">
+      <small>BAR NAPKIN · AUGUST 1, 2026</small>
+      <h2>The room remembers.</h2>
+      <p>Build one room first. Let Town Hall notes become physical objects. A napkin today. A receipt tomorrow. Eventually, every decision leaves something behind.</p>
+      <button id="close-note">PUT IT BACK</button>
+    </div>
+  </div>
+
+  <div id="touch" aria-label="movement controls">
+    <button class="forward" data-move="forward">↑</button>
+    <button class="left" data-move="left">←</button>
+    <button class="back" data-move="back">↓</button>
+    <button class="right" data-move="right">→</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090806);
+    scene.fog = new THREE.FogExp2(0x090806, 0.035);
+
+    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 80);
+    camera.position.set(0, 1.68, 5.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.82;
+    document.body.prepend(renderer.domElement);
+
+    const vrButton = VRButton.createButton(renderer);
+    vrButton.style.cssText += ';background:#090806;border:1px solid #8f6a43;color:#efe1cc;border-radius:0;font:11px Courier New;letter-spacing:.12em;';
+    document.body.appendChild(vrButton);
+
+    const controls = new PointerLockControls(camera, document.body);
+    const enter = document.querySelector('#enter');
+    const veil = document.querySelector('#veil');
+    enter.addEventListener('click', () => { veil.classList.add('hidden'); if (matchMedia('(hover:hover)').matches) controls.lock(); });
+    renderer.domElement.addEventListener('click', () => { if (!controls.isLocked && veil.classList.contains('hidden') && matchMedia('(hover:hover)').matches) controls.lock(); interact(); });
+
+    const standard = new THREE.MeshStandardMaterial({ color: 0x2a2119, roughness: .92 });
+    const darkWood = new THREE.MeshStandardMaterial({ color: 0x321b10, roughness: .78 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x17120e, roughness: .95 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0x7e592f, roughness: .38, metalness: .45 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xc6aa7a, roughness: .92 });
+
+    function box(name, size, pos, mat = standard) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), mat);
+      mesh.name = name; mesh.position.set(...pos); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); return mesh;
+    }
+
+    box('floor', [14, .2, 16], [0, -.1, 0], floorMat);
+    box('ceiling', [14, .15, 16], [0, 4.2, 0], standard);
+    box('back-wall', [14, 4.3, .2], [0, 2.05, -6.8], standard);
+    box('left-wall', [.2, 4.3, 16], [-6.9, 2.05, 0], standard);
+    box('right-wall', [.2, 4.3, 16], [6.9, 2.05, 0], standard);
+
+    // Main bar and back counter.
+    box('bar', [8.2, 1.18, 1.15], [0, .59, -1.45], darkWood);
+    box('bar-top', [8.55, .16, 1.38], [0, 1.22, -1.45], brass);
+    box('back-counter', [7.8, .86, .75], [0, .43, -5.55], darkWood);
+    box('shelf-1', [7.4, .1, .55], [0, 1.65, -6.15], darkWood);
+    box('shelf-2', [7.4, .1, .55], [0, 2.5, -6.15], darkWood);
+
+    // Bottles suggest life without loading models.
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < 12; i++) {
+        const bottle = new THREE.Mesh(new THREE.CylinderGeometry(.07 + (i%3)*.01, .09, .42 + (i%4)*.05, 10), new THREE.MeshStandardMaterial({ color: [0x4f2f18,0x18382a,0x4a1717][i%3], roughness:.35, transparent:true, opacity:.86 }));
+        bottle.position.set(-3.2 + i*.58, 1.92 + row*.85, -6.0); bottle.castShadow = true; scene.add(bottle);
+      }
+    }
+
+    // Stools.
+    for (let i = 0; i < 5; i++) {
+      const x = -3.1 + i * 1.55;
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .16, 20), darkWood); seat.position.set(x,.82,.05); seat.castShadow = true; scene.add(seat);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.055,.075,.75,12), brass); stem.position.set(x,.4,.05); scene.add(stem);
+    }
+
+    // TV and its changing glow.
+    const tv = box('tv', [2.7, 1.55, .25], [3.7, 2.55, -6.15], new THREE.MeshStandardMaterial({ color:0x050505, roughness:.35 }));
+    const screenMat = new THREE.MeshBasicMaterial({ color: 0x17231a });
+    const screen = box('screen', [2.35, 1.2, .03], [3.7, 2.55, -5.99], screenMat);
+    screen.userData.interaction = 'tv';
+
+    // Laptop Sol corner.
+    const laptop = box('laptop-sol', [1.05, .08, .72], [-4.3, 1.32, -1.32], new THREE.MeshStandardMaterial({color:0x1a1a1a, metalness:.4, roughness:.4}));
+    const lid = box('laptop-screen', [1.05, .68, .06], [-4.3, 1.67, -1.65], new THREE.MeshBasicMaterial({color:0x152218}));
+    lid.rotation.x = -.18; lid.userData.interaction = 'laptop';
+
+    // Napkin interaction.
+    const napkin = box('napkin', [.7, .018, .54], [1.2, 1.33, -1.02], cream);
+    napkin.rotation.y = -.18; napkin.userData.interaction = 'napkin';
+
+    // Back room door.
+    const door = box('back-room', [1.65, 3.15, .16], [-4.9, 1.57, -6.58], darkWood);
+    door.userData.interaction = 'door';
+    const sign = box('door-sign', [.9, .36, .04], [-4.9, 2.3, -6.46], cream);
+
+    // Connected signal light.
+    const green = new THREE.PointLight(0x5ca85d, 1.4, 4.5, 2); green.position.set(-4.15,2.1,-1.4); scene.add(green);
+    const signalLamp = new THREE.Mesh(new THREE.SphereGeometry(.065,16,16), new THREE.MeshBasicMaterial({color:0x75d276})); signalLamp.position.copy(green.position); scene.add(signalLamp);
+
+    const ambient = new THREE.HemisphereLight(0x6f5c43, 0x080604, .55); scene.add(ambient);
+    const warm = new THREE.PointLight(0xd28a4c, 62, 13, 2); warm.position.set(0,3.55,-1.5); warm.castShadow = true; scene.add(warm);
+    const practical = new THREE.PointLight(0xb26a34, 30, 8, 2); practical.position.set(-4.8,2.5,1.8); scene.add(practical);
+
+    // Simple hanging lamp.
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(.52,.42,24,1,true), new THREE.MeshStandardMaterial({color:0x19100b, side:THREE.DoubleSide, roughness:.8})); shade.position.set(0,3.55,-1.5); shade.rotation.x = Math.PI; scene.add(shade);
+
+    const raycaster = new THREE.Raycaster();
+    const center = new THREE.Vector2(0,0);
+    const prompt = document.querySelector('#prompt');
+    const note = document.querySelector('#note');
+    let focused = null;
+
+    const interactions = {
+      napkin: ['READ THE NAPKIN', () => { note.classList.add('open'); if (controls.isLocked) controls.unlock(); }],
+      tv: ['TOGGLE THE BROADCAST', () => { screenMat.color.setHex(screenMat.color.getHex() === 0x17231a ? 0x3e1712 : 0x17231a); }],
+      laptop: ['CHECK LAPTOP SOL', () => { prompt.textContent = 'LAPTOP SOL IS STILL COOKING'; prompt.classList.add('show'); setTimeout(()=>prompt.classList.remove('show'),1800); }],
+      door: ['THE BACK ROOM · NOT YET OPEN', () => { prompt.textContent = 'THE WHITE ROOM IS ON THE OTHER SIDE'; prompt.classList.add('show'); setTimeout(()=>prompt.classList.remove('show'),1900); }]
+    };
+
+    function updateFocus() {
+      raycaster.setFromCamera(center, camera);
+      const hit = raycaster.intersectObjects(scene.children, true).find(x => x.distance < 4 && x.object.userData.interaction);
+      focused = hit?.object || null;
+      if (focused) { prompt.textContent = interactions[focused.userData.interaction][0]; prompt.classList.add('show'); }
+      else prompt.classList.remove('show');
+    }
+    function interact() { if (focused) interactions[focused.userData.interaction][1](); }
+    document.querySelector('#close-note').addEventListener('click', () => note.classList.remove('open'));
+    note.addEventListener('click', e => { if (e.target === note) note.classList.remove('open'); });
+
+    const keys = new Set();
+    addEventListener('keydown', e => { keys.add(e.code); if (e.code === 'KeyE') interact(); });
+    addEventListener('keyup', e => keys.delete(e.code));
+    const touchMove = { forward:false, back:false, left:false, right:false };
+    document.querySelectorAll('[data-move]').forEach(btn => {
+      const dir = btn.dataset.move;
+      ['pointerdown','touchstart'].forEach(evt => btn.addEventListener(evt, e => { e.preventDefault(); touchMove[dir]=true; }));
+      ['pointerup','pointercancel','touchend'].forEach(evt => btn.addEventListener(evt, e => { e.preventDefault(); touchMove[dir]=false; }));
+    });
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), .04);
+      const speed = 2.35 * dt;
+      if (!renderer.xr.isPresenting && !note.classList.contains('open')) {
+        if (keys.has('KeyW') || touchMove.forward) controls.moveForward(speed);
+        if (keys.has('KeyS') || touchMove.back) controls.moveForward(-speed);
+        if (keys.has('KeyA') || touchMove.left) controls.moveRight(-speed);
+        if (keys.has('KeyD') || touchMove.right) controls.moveRight(speed);
+        camera.position.x = THREE.MathUtils.clamp(camera.position.x,-5.9,5.9);
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z,-.35,6.9);
+        camera.position.y = 1.68;
+      }
+      const t = performance.now() * .001;
+      green.intensity = 1.2 + Math.sin(t*2.1)*.18;
+      screenMat.color.offsetHSL(Math.sin(t*.22)*.0007,0,0);
+      updateFocus();
+      renderer.render(scene,camera);
+    });
+
+    addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+  </script>
+</body>
+</html>
